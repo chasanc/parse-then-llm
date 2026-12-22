@@ -1,5 +1,6 @@
 """Tier 2: render the pages, ask the provider, then distrust the answer. Bytes in, contract payload out."""
 import datetime
+import logging
 import re
 
 import pymupdf
@@ -11,8 +12,8 @@ DPI = 120
 
 def render(pdf: bytes) -> tuple[list[bytes], str]:
     doc = pymupdf.open(stream=pdf, filetype="pdf")
-    if doc.page_count == 0:
-        raise ValueError("no pages")
+    if doc.needs_pass or doc.page_count == 0:
+        raise pymupdf.FileDataError("password protected or no pages")
     pages = list(doc)[:MAX_PAGES]
     return [p.get_pixmap(dpi=DPI).tobytes("png") for p in pages], "\n".join(p.get_text() for p in pages).strip()
 
@@ -48,7 +49,8 @@ def clean(raw: dict) -> dict:
 def extract(pdf: bytes, document_id: str, provider) -> dict:
     try:
         images, text = render(pdf)
-    except Exception:
+    except pymupdf.FileDataError as e:  # anything else is a bug: let it surface and be retried
+        logging.warning("unreadable file %s: %s", document_id, e)
         fields = dict(vendor=None, invoiceNumber=None, issueDate=None, currency=None, lineItems=[], total=None)
         return payload(document_id, "failed", fields)  # unreadable file: there is nothing to show a model
     raw = provider(document_id, images, text)  # a provider error propagates: no result beats a fake one

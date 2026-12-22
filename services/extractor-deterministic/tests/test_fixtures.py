@@ -1,8 +1,10 @@
 import json
 import pathlib
 
+import pymupdf
 import pytest
 
+import parse
 from parse import extract, money, parse_date
 
 FIX = pathlib.Path(__file__).resolve().parents[3] / "eval" / "fixtures"
@@ -66,6 +68,26 @@ def test_corrupt_file_fails_at_tier_1():
 
 def test_not_a_pdf_at_all_fails():
     assert extract(b"hello", "x")["status"] == "failed"
+
+
+def test_password_protected_file_fails_and_says_why(caplog):
+    doc = pymupdf.open(
+        stream=(FIX / "pdf" / "clean-01.pdf").read_bytes(), filetype="pdf"
+    )
+    locked = doc.tobytes(
+        encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw="x", owner_pw="y"
+    )
+    assert extract(locked, "locked-1")["status"] == "failed"
+    assert "locked-1" in caplog.text
+
+
+def test_a_bug_in_the_parser_is_not_reported_as_a_corrupt_file(monkeypatch):
+    def bug(page):
+        raise TypeError("bug")
+
+    monkeypatch.setattr(parse, "read_rows", bug)
+    with pytest.raises(TypeError):
+        run("clean-01")
 
 
 @pytest.mark.parametrize("text,cents", [("1,250.00", 125000), ("$12.50", 1250), ("GBP 0.05", 5), ("12", None), ("1.5", None)])
