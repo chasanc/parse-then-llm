@@ -37,6 +37,22 @@ decides.
 `status` is derived from the merged result (`deriveStatus`), not copied from the
 payload an extractor posts.
 
+### Exception: line items that fail the arithmetic (added 2026-12-22)
+
+Precedence alone threw away a correct Tier 2 answer whenever Tier 1 had read the
+line items wrongly, for example by missing a row: the model was paid for and the
+result stayed `needs_review`. So `llm` line items replace `pdf` line items when
+the `pdf` ones fail the ADR 0001 invariants against the kept total and the `llm`
+ones pass them.
+
+The total is not part of the exception. A model can "correct" a printed total
+until the sums agree, which would turn a real mismatch on the invoice into a
+pass. If the two tiers disagree about the total, a person decides. `structured`
+line items are never replaced.
+
+Limit: a model that invents or alters a line so the sum matches the printed
+total would still pass. The prompt forbids it, but nothing here detects it.
+
 ## Consequences
 
 - A blank Tier 2 value can never clobber a Tier 1 value.

@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
+import llm
 from llm import clean, extract
 from main import process, sign
 from providers import ClaudeProvider, MockProvider, SCHEMA
@@ -33,6 +34,15 @@ def test_corrupt_pdf_fails_without_calling_the_model():
     def boom(*a):
         raise AssertionError("provider must not be called")
     assert extract(pdf("corrupt-01"), "corrupt-01", boom)["status"] == "failed"
+
+
+def test_a_render_bug_is_not_reported_as_a_corrupt_file(monkeypatch):
+    def bug(data):
+        raise TypeError("bug")
+
+    monkeypatch.setattr(llm, "render", bug)
+    with pytest.raises(TypeError):
+        extract(pdf("clean-01"), "clean-01", MockProvider())
 
 
 def test_provider_error_propagates_so_nothing_is_posted():

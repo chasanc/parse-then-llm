@@ -1,5 +1,6 @@
 """Tier 1: parse an invoice PDF from its text layer. Pure: bytes in, contract payload out."""
 import datetime
+import logging
 import re
 from statistics import median
 
@@ -102,12 +103,14 @@ def extract(pdf: bytes, document_id: str, threshold: float = 1.0) -> dict:
 
     try:
         doc = pymupdf.open(stream=pdf, filetype="pdf")
-        if doc.page_count == 0:
-            raise ValueError("no pages")
-        page = doc[0]  # shortcut: first page only; items on later pages make the sum check fail and escalate
-        rows = read_rows(page)
-    except Exception:
-        return payload("failed", empty)  # unreadable file: Tier 2 cannot help either
+        if doc.needs_pass or doc.page_count == 0:
+            raise pymupdf.FileDataError("password protected or no pages")
+    except pymupdf.FileDataError as e:
+        logging.warning("unreadable file %s: %s", document_id, e)
+        return payload("failed", empty)  # Tier 2 cannot help either
+    # Anything raised from here on is a bug or a resource problem, and must not pass for a corrupt file.
+    page = doc[0]  # shortcut: first page only; items on later pages make the sum check fail and escalate
+    rows = read_rows(page)
     if not rows:
         return payload("needs_review", empty)  # scanned or blank page: nothing a text parser can do
 

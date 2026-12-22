@@ -65,7 +65,8 @@ The callback payload is defined in [`spec/extraction.yaml`](spec/extraction.yaml
 every callback. Money is integer minor units.
 
 - **Empty never overwrites.** Each field takes the first present value in the order `structured`, `pdf`, `llm`.
-  `null`, blank, `0` and `[]` are absent. `fieldSources` records who supplied each field.
+  `null`, blank, `0` and `[]` are absent. `fieldSources` records who supplied each field. One exception: parser line
+  items that fail the arithmetic give way to LLM items that add up to the kept total.
   [ADR 0003](docs/adr/0003-field-provenance-empty-never-overwrites.md).
 - **The API decides the status:** `verified` (parser, invariants hold), `ai_enhanced` (LLM, invariants hold),
   `needs_review` (invariants still fail), `failed` (nothing readable).

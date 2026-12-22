@@ -26,7 +26,8 @@ Tier 1 runs on every document. It escalates to Tier 2 only when `coverageScore` 
 `COVERAGE_THRESHOLD` or an arithmetic invariant fails (quantity × unit price = amount, line items sum to total).
 
 Tier 2 output goes through the same invariant checks. A result that fails them is `needs_review`, never
-`ai_enhanced`. Tier 2 can only fill gaps: ADR 0003 stops it overwriting a verified Tier 1 value.
+`ai_enhanced`. Tier 2 fills gaps and, under ADR 0003, replaces line items that failed the arithmetic. It never
+overwrites a verified Tier 1 value.
 
 The offline eval reports the Tier 1 resolution rate and the Tier 2 escalation rate, so a parser regression shows
 up as cost.
