@@ -1,4 +1,4 @@
-// Merge rule from ADR 0003: empty never overwrites. One precedence chain, no exceptions.
+// Merge rule from ADR 0003: empty never overwrites. One precedence chain, with one exception for line items.
 
 export const SOURCES = ['structured', 'pdf', 'llm'] as const;
 export type Source = (typeof SOURCES)[number];
@@ -40,12 +40,19 @@ export function coverage(fields: InvoiceFields): number {
   return FIELDS.filter((f) => isPresent(fields[f])).length / FIELDS.length;
 }
 
+/** The ADR 0001 invariants: quantity × unit price is the amount, and the amounts add up to the total. */
+function arithmeticHolds(lineItems: LineItem[], total: number | null): boolean {
+  return (
+    lineItems.every((li) => li.quantity * li.unitPrice === li.amount) &&
+    lineItems.reduce((s, li) => s + li.amount, 0) === total
+  );
+}
+
 // The API derives status from the merged result; the status an extractor posts is not stored.
 export function deriveStatus(fields: InvoiceFields, fieldSources: Partial<Record<Field, Source>>): Status {
   const c = coverage(fields);
   if (c === 0) return 'failed';
-  const sum = fields.lineItems.reduce((s, li) => s + li.amount, 0);
-  if (c < 1 || sum !== fields.total) return 'needs_review';
+  if (c < 1 || !arithmeticHolds(fields.lineItems, fields.total)) return 'needs_review';
   return Object.values(fieldSources).includes('llm') ? 'ai_enhanced' : 'verified';
 }
 
@@ -60,5 +67,18 @@ export function mergeFields(candidates: Candidates): {
     fields[f] = source ? candidates[source]![f] : f === 'lineItems' ? [] : null;
     if (source) fieldSources[f] = source;
   }
-  return { fields: fields as unknown as InvoiceFields, fieldSources };
+  const merged = fields as unknown as InvoiceFields;
+  // Parser items that fail the arithmetic give way to LLM items that pass it. The total is never swapped,
+  // so a model that "corrects" a printed total cannot turn a real mismatch into a pass.
+  const llmItems = candidates.llm?.lineItems;
+  if (
+    fieldSources.lineItems === 'pdf' &&
+    llmItems &&
+    !arithmeticHolds(merged.lineItems, merged.total) &&
+    arithmeticHolds(llmItems, merged.total)
+  ) {
+    merged.lineItems = llmItems;
+    fieldSources.lineItems = 'llm';
+  }
+  return { fields: merged, fieldSources };
 }

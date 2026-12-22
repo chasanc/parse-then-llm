@@ -25,6 +25,9 @@ describe('deriveStatus', () => {
   it('is needs_review when line items do not sum to the total', () => {
     expect(deriveStatus({ ...full, total: 1100 }, all('pdf'))).toBe('needs_review');
   });
+  it('is needs_review when quantity × unit price is not the amount, even if the sum matches', () => {
+    expect(deriveStatus({ ...full, lineItems: [{ ...item, unitPrice: 400 }] }, all('pdf'))).toBe('needs_review');
+  });
   it('is needs_review when a field is missing', () => {
     expect(deriveStatus({ ...full, vendor: null }, all('pdf'))).toBe('needs_review');
   });
@@ -59,6 +62,46 @@ describe('mergeFields', () => {
     expect(fields.vendor).toBe('A');
     expect(fields.currency).toBe('GBP');
     expect(fieldSources).toEqual({ vendor: 'structured', currency: 'pdf' });
+  });
+
+  describe('line items that fail the arithmetic', () => {
+    const second = { description: 'Gadget', quantity: 1, unitPrice: 200, amount: 200 };
+    const both = [item, second]; // sums to 1200
+
+    it('give way to llm items that add up to the kept total', () => {
+      const { fields, fieldSources } = mergeFields({
+        pdf: { total: 1200, lineItems: [item] },
+        llm: { total: 1200, lineItems: both },
+      });
+      expect(fields.lineItems).toEqual(both);
+      expect(fieldSources).toEqual({ total: 'pdf', lineItems: 'llm' });
+    });
+
+    it('stay when the llm only adds up by changing the printed total', () => {
+      const { fields, fieldSources } = mergeFields({
+        pdf: { total: 1200, lineItems: [item] },
+        llm: { total: 1000, lineItems: [item] },
+      });
+      expect(fields).toMatchObject({ total: 1200, lineItems: [item] });
+      expect(fieldSources).toEqual({ total: 'pdf', lineItems: 'pdf' });
+    });
+
+    it('stay when they came from structured data', () => {
+      const { fieldSources } = mergeFields({
+        structured: { lineItems: [item] },
+        pdf: { total: 1200 },
+        llm: { lineItems: both },
+      });
+      expect(fieldSources.lineItems).toBe('structured');
+    });
+
+    it('are not replaced when the parser arithmetic holds', () => {
+      const { fields } = mergeFields({
+        pdf: { total: 1000, lineItems: [item] },
+        llm: { lineItems: [{ ...item, description: 'Other' }] },
+      });
+      expect(fields.lineItems).toEqual([item]);
+    });
   });
 
   it('returns null / [] and no provenance entry for fields nobody supplied', () => {

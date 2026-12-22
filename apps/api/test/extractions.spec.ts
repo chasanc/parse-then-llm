@@ -124,6 +124,29 @@ describe('escalation and merge', () => {
     expect(row.status).toBe('ai_enhanced');
   });
 
+  it('takes tier-2 line items when the parser missed a row', async () => {
+    const full = load('clean-01');
+    await enqueue('esc-4');
+    await t.signed(route(1), { ...full, documentId: 'esc-4', status: 'needs_review', lineItems: full.lineItems.slice(1) });
+    expect(await jobStatus('esc-4')).toBe('pending');
+
+    await t.signed(route(2), { ...full, documentId: 'esc-4', extractionTier: 2 });
+    const row = await stored('esc-4');
+    expect(row.fields.lineItems).toEqual(full.lineItems);
+    expect(row.field_sources).toMatchObject({ lineItems: 'llm', total: 'pdf' });
+    expect(row.status).toBe('ai_enhanced');
+    expect(await jobStatus('esc-4')).toBe('done');
+  });
+
+  it('escalates a line whose quantity × unit price is wrong although the sum matches', async () => {
+    const full = load('clean-01');
+    const [first, ...rest] = full.lineItems;
+    await enqueue('esc-5');
+    await t.signed(route(1), { ...full, documentId: 'esc-5', status: 'needs_review', lineItems: [{ ...first, quantity: 9 }, ...rest] });
+    expect((await stored('esc-5')).status).toBe('needs_review');
+    expect(await jobStatus('esc-5')).toBe('pending');
+  });
+
   it('lets a tier-1 re-run replace tier-2 values for the same field', async () => {
     await t.signed(route(2), { ...load('clean-01'), documentId: 'esc-3', extractionTier: 2, vendor: 'From LLM' });
     await t.signed(route(1), { ...load('clean-01'), documentId: 'esc-3', vendor: 'From parser' });

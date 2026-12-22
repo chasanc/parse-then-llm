@@ -43,7 +43,7 @@ components:
     Source:
       type: string
       enum: [structured, pdf, llm]
-      description: Where a field value came from. Precedence is structured, then pdf, then llm.
+      description: Where a field value came from. Precedence is structured, then pdf, then llm (ADR 0003 has one exception for lineItems).
     Status:
       type: string
       enum: [verified, ai_enhanced, needs_review, failed]
